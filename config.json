@@ -1,0 +1,58 @@
+{
+    "mt5": {
+        "terminal_path": null,
+        "login": null,
+        "password": null,
+        "server": null,
+        "timeout": 10000
+    },
+    "contracts": {
+        "win_ticker": "WINM26",
+        "di_ticker": "DI1F27",
+        "ibov_ticker": "IBOV",
+        "win_vencimento": "2026-06-17"
+    },
+    "engine": {
+        "window_size": 1200,
+        "z_score_buy_threshold": -2.0,
+        "z_score_sell_threshold": 2.0,
+        "loop_interval_ms": 5,
+        "min_samples_zscore": 30,
+        "di_rate_fallback": 0.105,
+        "log_interval_seconds": 10
+    },
+    "scoring": {
+        "threshold_buy": 0.30,
+        "threshold_sell": -0.30,
+        "weights": {
+            "zscore": 0.30,
+            "vies_macro": 0.15,
+            "momentum": 0.20,
+            "volume": 0.10,
+            "distancia_fv": 0.15,
+            "tendencia_ema": 0.10
+        },
+        "momentum_threshold_pct": 0.10,
+        "distancia_fv_threshold_pct": 0.30,
+        "volume_multiplier": 1.5
+    },
+    "mmf": {
+        "name": "Local\\QuantFairValueMMF",
+        "size": 96
+    },
+    "ibov_weights": {
+        "csv_path": "ibov_weights.csv",
+        "auto_update": true,
+        "update_time": "08:30"
+    },
+    "dll": {
+        "output_path": "C:\\VeloSys_Client\\Sistemas\\IntegracaoQuant.dll",
+        "local_copy": "IntegracaoQuant.dll"
+    },
+    "logging": {
+        "level": "INFO",
+        "file": "quant_engine.log",
+        "max_bytes": 10485760,
+        "backup_count": 5
+    }
+}

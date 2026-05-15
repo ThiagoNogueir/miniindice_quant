@@ -1,0 +1,242 @@
+// ================================================================
+// RoboQuantExec.ntsl — Motor de Execucao Hibrido (Profit Pro)
+//
+// Consome sinais do Motor Quantitativo Python via DLL C (64-bit)
+// que le memoria compartilhada (Memory-Mapped File).
+//
+// Sistema de Score por Candle M1:
+//   A cada candle de 1 minuto, 6 diretrizes sao avaliadas com score.
+//   Score > +0.30 = COMPRA | Score < -0.30 = VENDA | NEUTRO
+//
+// Gatilho Hibrido:
+//   - Macro: Score composto das 6 diretrizes (direcao/permissao)
+//   - Micro: Agressao/Absorcao no Tape Reading (timing)
+// ================================================================
+
+// Mapeamento da DLL customizada (ajustar caminho conforme instalacao)
+DefineDLL("C:\VeloSys_Client\Sistemas\IntegracaoQuant.dll");
+External GetViesMacro()       : Integer;
+External GetFairValue()       : Float;
+External GetZScore()          : Float;
+External GetSpreadAtual()     : Float;
+External GetDiRate()          : Float;
+External GetDiasUteis()       : Integer;
+External IsConnected()        : Integer;
+// Novos campos de Score por Candle M1
+External GetScoreTotal()      : Float;
+External GetScoreCompra()     : Float;
+External GetScoreVenda()      : Float;
+External GetNumDiretrizes()   : Integer;
+External GetCandleTimestamp()  : Float;
+
+Input
+  // ─── Parametros de Scoring ───
+  ScoreLimiarCompra(0.30);    // Score acima deste valor = COMPRA
+  ScoreLimiarVenda(-0.30);    // Score abaixo deste valor = VENDA
+  MinDiretrizesCompra(0.50);  // Min % de diretrizes favoraveis (50%)
+  MinDiretrizesVenda(0.50);   // Min % de diretrizes favoraveis a venda
+
+  // ─── Parametros de Micro-Estrutura ───
+  MinAbsorcao(1500);          // Lote minimo de agressao absorvida
+  UsarMicro(1);               // 1=exigir micro, 0=usar apenas score
+
+  // ─── Parametros de Risco ───
+  AlvoPontos(250);            // Alvo rapido de distorcao (pontos WIN)
+  StopPontos(150);            // Stop tecnico intradiario (pontos WIN)
+  ZScoreExitBuy(0.0);         // Z-Score para saida de posicao comprada
+  ZScoreExitSell(0.0);        // Z-Score para saida de posicao vendida
+  ScoreExitThreshold(0.10);   // Score proximo de neutro = sair
+
+  // ─── Controle de Horario ───
+  HorarioInicio(0915);        // Inicio das operacoes (HHMM)
+  HorarioFim(1730);           // Fim das operacoes (HHMM)
+  MaxOperacoesDia(10);        // Limite de operacoes por dia
+
+Var
+  // Dados da DLL
+  ViesQuant       : Integer;
+  ValorJusto      : Float;
+  NivelZScore     : Float;
+  SpreadAtual     : Float;
+  Conectado       : Integer;
+
+  // Score composto por Candle M1
+  ScoreTotal      : Float;
+  ScoreCompra     : Float;
+  ScoreVenda      : Float;
+  NumDiretrizes   : Integer;
+  CandleTS        : Float;
+
+  // Micro-estrutura
+  SaldoAgressao   : Float;
+
+  // Controle
+  HoraAtual       : Integer;
+  OpsDia          : Integer;
+  LastCandleTS     : Float;
+  SinalCompra     : Integer;
+  SinalVenda      : Integer;
+
+Begin
+  // ═══════════════════════════════════════════════════════════════
+  //  0. Verificacao de conexao com o Motor Python
+  // ═══════════════════════════════════════════════════════════════
+  Conectado := IsConnected();
+
+  // ═══════════════════════════════════════════════════════════════
+  //  1. Ingestao dos dados da Memoria Compartilhada via DLL
+  // ═══════════════════════════════════════════════════════════════
+  ViesQuant    := GetViesMacro();
+  ValorJusto   := GetFairValue();
+  NivelZScore  := GetZScore();
+  SpreadAtual  := GetSpreadAtual();
+
+  // Score composto do candle M1
+  ScoreTotal   := GetScoreTotal();
+  ScoreCompra  := GetScoreCompra();
+  ScoreVenda   := GetScoreVenda();
+  NumDiretrizes := GetNumDiretrizes();
+  CandleTS     := GetCandleTimestamp();
+
+  // ═══════════════════════════════════════════════════════════════
+  //  2. Leitura da Microestrutura (Footprint / Fluxo de Ordens)
+  // ═══════════════════════════════════════════════════════════════
+  SaldoAgressao := AccAgressao(1);
+
+  // ═══════════════════════════════════════════════════════════════
+  //  3. Plotagem Visual no Grafico
+  // ═══════════════════════════════════════════════════════════════
+
+  // Linha do Fair Value
+  Plot(ValorJusto);
+  SetPlotColor(1, clPurple);
+  SetPlotStyle(1, psDash);
+  SetPlotWidth(1, 2);
+
+  // Spread como histograma
+  Plot2(SpreadAtual);
+  SetPlotColor(2, clYellow);
+
+  // Score Total como linha
+  Plot3(ScoreTotal);
+  If ScoreTotal > ScoreLimiarCompra Then
+    SetPlotColor(3, clGreen)
+  Else If ScoreTotal < ScoreLimiarVenda Then
+    SetPlotColor(3, clRed)
+  Else
+    SetPlotColor(3, clGray);
+  SetPlotWidth(3, 2);
+
+  // ═══════════════════════════════════════════════════════════════
+  //  4. Controle de Horario
+  // ═══════════════════════════════════════════════════════════════
+  HoraAtual := TimeToInt(Time);
+
+  // ═══════════════════════════════════════════════════════════════
+  //  5. Avaliacao de Score por Candle M1 (CORE DO SISTEMA)
+  //
+  //  A cada candle de 1 minuto, o Python reavalia as 6 diretrizes:
+  //    1. Z-Score Fair Value (30%)
+  //    2. Vies Macro - DI trend (15%)
+  //    3. Momentum ROC 5 candles (20%)
+  //    4. Volume Relativo (10%)
+  //    5. Distancia do Fair Value (15%)
+  //    6. Tendencia EMA9 vs EMA21 (10%)
+  //
+  //  Score composto: media ponderada [-1.0, +1.0]
+  // ═══════════════════════════════════════════════════════════════
+
+  // Determinar sinal baseado no Score Composto
+  SinalCompra := 0;
+  SinalVenda  := 0;
+
+  // COMPRA: score acima do limiar + minimo de diretrizes concordando
+  If (ScoreTotal > ScoreLimiarCompra) And (ScoreCompra >= MinDiretrizesCompra) Then
+    SinalCompra := 1;
+
+  // VENDA: score abaixo do limiar + minimo de diretrizes concordando
+  If (ScoreTotal < ScoreLimiarVenda) And (ScoreVenda >= MinDiretrizesVenda) Then
+    SinalVenda := 1;
+
+  // ═══════════════════════════════════════════════════════════════
+  //  6. Logica de Execucao (Gatilho Hibrido)
+  // ═══════════════════════════════════════════════════════════════
+  If (Conectado = 1) And (HoraAtual >= HorarioInicio) And (HoraAtual <= HorarioFim) Then
+  Begin
+    If Not HasPosition Then
+    Begin
+      // ─── GATILHO DE COMPRA ───
+      // Score: 6 diretrizes apontando compra (score > limiar)
+      // Micro (opcional): Agressao vendedora absorvida
+      // Candle: Candle de reversao (fecha acima da abertura)
+      If (SinalCompra = 1) Then
+      Begin
+        If (UsarMicro = 0) Or ((SaldoAgressao > MinAbsorcao) And (Close > Open)) Then
+        Begin
+          BuyAtMarket;
+        End;
+      End;
+
+      // ─── GATILHO DE VENDA ───
+      // Score: 6 diretrizes apontando venda (score < limiar)
+      // Micro (opcional): Agressao compradora absorvida
+      // Candle: Candle de reversao (fecha abaixo da abertura)
+      If (SinalVenda = 1) Then
+      Begin
+        If (UsarMicro = 0) Or ((SaldoAgressao < -MinAbsorcao) And (Close < Open)) Then
+        Begin
+          SellShortAtMarket;
+        End;
+      End;
+    End
+    Else
+    Begin
+      // ═══════════════════════════════════════════════════════════
+      //  7. Gerenciamento de Posicao (com Score de Saida)
+      // ═══════════════════════════════════════════════════════════
+      If IsBought Then
+      Begin
+        // Stop e Alvo fixos
+        SellToCoverStop(BuyPrice - StopPontos, BuyPrice + AlvoPontos);
+
+        // Saida por reversao do Z-Score
+        If (NivelZScore >= ZScoreExitBuy) Then
+          SellToCoverAtMarket;
+
+        // Saida por inversao do Score (score virou venda)
+        If (ScoreTotal < ScoreLimiarVenda) Then
+          SellToCoverAtMarket;
+
+        // Saida por Score neutro (score esfriou)
+        If (Abs(ScoreTotal) < ScoreExitThreshold) And (NivelZScore > -0.5) Then
+          SellToCoverAtMarket;
+      End;
+
+      If IsSold Then
+      Begin
+        BuyToCoverStop(SellPrice + StopPontos, SellPrice - AlvoPontos);
+
+        // Saida por reversao do Z-Score
+        If (NivelZScore <= ZScoreExitSell) Then
+          BuyToCoverAtMarket;
+
+        // Saida por inversao do Score (score virou compra)
+        If (ScoreTotal > ScoreLimiarCompra) Then
+          BuyToCoverAtMarket;
+
+        // Saida por Score neutro (score esfriou)
+        If (Abs(ScoreTotal) < ScoreExitThreshold) And (NivelZScore < 0.5) Then
+          BuyToCoverAtMarket;
+      End;
+    End;
+  End;
+
+  // ═══════════════════════════════════════════════════════════════
+  //  8. Encerramento compulsorio no fim do horario
+  // ═══════════════════════════════════════════════════════════════
+  If (HoraAtual > HorarioFim) And HasPosition Then
+  Begin
+    If IsBought Then SellToCoverAtMarket;
+    If IsSold   Then BuyToCoverAtMarket;
+  End;
+End;

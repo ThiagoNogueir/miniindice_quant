@@ -1,0 +1,14 @@
+EXPORTS
+    GetViesMacro
+    GetFairValue
+    GetZScore
+    GetSpreadAtual
+    GetDiRate
+    GetDiasUteis
+    GetTimestamp
+    GetScoreTotal
+    GetScoreCompra
+    GetScoreVenda
+    GetNumDiretrizes
+    GetCandleTimestamp
+    IsConnected

@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quant Engine Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0b0f19;--card:#111827;--card2:#1a2235;--border:rgba(99,115,145,.12);--t1:#e8ecf1;--t2:#8892a4;--t3:#5c6478;--buy:#00e87b;--sell:#ff3355;--neutral:#ffaa00;--blue:#4d7cff;--purple:#8b5cf6}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:'Inter',sans-serif;background:var(--bg);color:var(--t1);min-height:100vh;overflow-x:hidden}
+.header{display:flex;align-items:center;justify-content:space-between;padding:12px 24px;background:linear-gradient(180deg,#141b2d,transparent);border-bottom:1px solid var(--border)}
+.logo{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;letter-spacing:-.5px}
+.logo span{background:linear-gradient(135deg,var(--blue),var(--purple));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.status{display:flex;gap:16px;align-items:center;font-size:13px;color:var(--t2)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:4px}
+.dot.on{background:var(--buy);box-shadow:0 0 8px var(--buy)}
+.dot.off{background:var(--sell)}
+.clock{font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--t1)}
+.grid{display:grid;grid-template-columns:280px 1fr 320px;grid-template-rows:auto auto auto;gap:12px;padding:16px 24px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;position:relative;overflow:hidden}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(77,124,255,.3),transparent)}
+.card h3{font-size:11px;text-transform:uppercase;letter-spacing:1.5px;color:var(--t3);margin-bottom:12px;font-weight:600}
+.score-card{grid-row:span 2;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.score-value{font-family:'JetBrains Mono',monospace;font-size:56px;font-weight:900;line-height:1;margin:8px 0}
+.score-value.buy{color:var(--buy);text-shadow:0 0 30px rgba(0,232,123,.3)}
+.score-value.sell{color:var(--sell);text-shadow:0 0 30px rgba(255,51,85,.3)}
+.score-value.neutral{color:var(--neutral);text-shadow:0 0 30px rgba(255,170,0,.3)}
+.signal-badge{display:inline-block;padding:6px 20px;border-radius:20px;font-size:13px;font-weight:700;letter-spacing:1px;margin-top:8px}
+.signal-badge.buy{background:rgba(0,232,123,.15);color:var(--buy);border:1px solid rgba(0,232,123,.3)}
+.signal-badge.sell{background:rgba(255,51,85,.15);color:var(--sell);border:1px solid rgba(255,51,85,.3)}
+.signal-badge.neutral{background:rgba(255,170,0,.15);color:var(--neutral);border:1px solid rgba(255,170,0,.3)}
+.pct-row{display:flex;gap:16px;margin-top:12px;font-size:12px;color:var(--t2)}
+.pct-row b{font-family:'JetBrains Mono',monospace}
+.tf-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tf-cell{background:var(--card2);border-radius:8px;padding:12px 8px;text-align:center;border:1px solid var(--border);transition:all .3s}
+.tf-cell .tf-name{font-size:10px;color:var(--t3);font-weight:600;letter-spacing:1px;margin-bottom:6px}
+.tf-cell .tf-score{font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:700}
+.tf-cell .tf-signal{font-size:10px;font-weight:600;margin-top:4px;letter-spacing:.5px}
+.tf-cell.buy{border-color:rgba(0,232,123,.25)}.tf-cell.buy .tf-score{color:var(--buy)}.tf-cell.buy .tf-signal{color:var(--buy)}
+.tf-cell.sell{border-color:rgba(255,51,85,.25)}.tf-cell.sell .tf-score{color:var(--sell)}.tf-cell.sell .tf-signal{color:var(--sell)}
+.tf-cell.neutral .tf-score{color:var(--neutral)}.tf-cell.neutral .tf-signal{color:var(--neutral)}
+.market-item{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px}
+.market-item:last-child{border:none}
+.market-item .label{color:var(--t2)}
+.market-item .val{font-family:'JetBrains Mono',monospace;font-weight:600}
+.dir-row{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.dir-label{width:110px;font-size:12px;color:var(--t2);flex-shrink:0}
+.dir-bar-bg{flex:1;height:20px;background:var(--card2);border-radius:4px;overflow:hidden;position:relative}
+.dir-bar{height:100%;border-radius:4px;transition:width .5s ease;position:absolute;top:0}
+.dir-bar.pos{background:linear-gradient(90deg,rgba(0,232,123,.3),var(--buy));left:50%}
+.dir-bar.neg{background:linear-gradient(270deg,rgba(255,51,85,.3),var(--sell));right:50%}
+.dir-bar-center{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--t3);opacity:.3}
+.dir-val{width:55px;text-align:right;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;flex-shrink:0}
+.dir-peso{width:35px;text-align:right;font-size:10px;color:var(--t3);flex-shrink:0}
+.chart-box{width:100%;height:120px;position:relative}
+canvas{width:100%!important;height:100%!important;border-radius:6px}
+.ibov-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px}
+.ibov-cell{background:var(--card2);border-radius:6px;padding:8px 10px;font-size:12px;border:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;transition:all .3s}
+.ibov-cell .tk{font-weight:600;letter-spacing:.3px}
+.ibov-cell .signs{font-family:'JetBrains Mono',monospace;font-weight:700;font-size:13px;letter-spacing:2px}
+.ibov-cell .ret{font-family:'JetBrains Mono',monospace;font-size:11px;margin-left:4px}
+.ibov-cell .ret.pos{color:var(--buy)}.ibov-cell .ret.neg{color:var(--sell)}
+.s-pos{color:var(--buy)}.s-neg{color:var(--sell)}.s-neu{color:var(--t3)}
+.directives-card{grid-column:span 2}
+.charts-row{grid-column:span 3;display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.heatmap-card{grid-column:span 3}
+.di-table{width:100%;border-collapse:collapse;font-size:12px}
+.di-table th{text-align:left;padding:6px 8px;color:var(--t3);font-size:10px;text-transform:uppercase;letter-spacing:1px;border-bottom:1px solid var(--border)}
+.di-table td{padding:6px 8px;border-bottom:1px solid var(--border);font-family:'JetBrains Mono',monospace;font-size:12px}
+.di-table tr:hover{background:var(--card2)}
+.di-card{grid-column:span 3}
+@media(max-width:1100px){.grid{grid-template-columns:1fr}.directives-card,.charts-row,.heatmap-card,.di-card{grid-column:span 1}.charts-row{grid-template-columns:1fr}}
+.pulse{animation:pulse 2s infinite}@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="logo">⚡ <span>QUANT ENGINE PRO</span></div>
+  <div class="status">
+    <div id="conn-status"><span class="dot off"></span>Desconectado</div>
+    <div id="mode-badge" style="display:none;padding:2px 8px;border-radius:4px;background:rgba(139,92,246,.2);color:var(--purple);font-size:11px">DEMO</div>
+    <div class="clock" id="clock">--:--:--</div>
+  </div>
+</div>
+
+<div class="grid">
+  <!-- Score Principal -->
+  <div class="card score-card" id="main-score">
+    <h3>Score Composto</h3>
+    <div class="score-value neutral" id="score-val">0.00</div>
+    <div class="signal-badge neutral" id="signal-badge">NEUTRO</div>
+    <div class="pct-row">
+      <div>Compra: <b id="pct-c">0%</b></div>
+      <div>Venda: <b id="pct-v">0%</b></div>
+    </div>
+    <div style="margin-top:12px;font-size:11px;color:var(--t3)"><span id="n-dir">6</span> diretrizes avaliadas</div>
+  </div>
+
+  <!-- Multi-Timeframe -->
+  <div class="card">
+    <h3>Análise Multi-Timeframe — <span style="color:var(--t1)" id="ticker-win">WIN</span></h3>
+    <div class="tf-grid" id="tf-grid">
+      <div class="tf-cell neutral"><div class="tf-name">M1</div><div class="tf-score">--</div><div class="tf-signal">--</div></div>
+      <div class="tf-cell neutral"><div class="tf-name">M5</div><div class="tf-score">--</div><div class="tf-signal">--</div></div>
+      <div class="tf-cell neutral"><div class="tf-name">M15</div><div class="tf-score">--</div><div class="tf-signal">--</div></div>
+      <div class="tf-cell neutral"><div class="tf-name">H1</div><div class="tf-score">--</div><div class="tf-signal">--</div></div>
+    </div>
+    <div style="margin-top:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px" id="tf-dirs"></div>
+  </div>
+
+  <!-- Dados de Mercado -->
+  <div class="card">
+    <h3>Dados de Mercado</h3>
+    <div id="market-data">
+      <div class="market-item"><span class="label">WIN</span><span class="val" id="m-win">--</span></div>
+      <div class="market-item"><span class="label">Fair Value</span><span class="val" id="m-fv">--</span></div>
+      <div class="market-item"><span class="label">IBOV</span><span class="val" id="m-ibov">--</span></div>
+      <div class="market-item"><span class="label">Spread</span><span class="val" id="m-sp">--</span></div>
+      <div class="market-item"><span class="label">Z-Score</span><span class="val" id="m-z">--</span></div>
+      <div class="market-item"><span class="label">Taxa DI</span><span class="val" id="m-di">--</span></div>
+      <div class="market-item"><span class="label">Dias Úteis</span><span class="val" id="m-du">--</span></div>
+    </div>
+  </div>
+
+  <!-- Diretrizes -->
+  <div class="card directives-card">
+    <h3>6 Diretrizes Quantitativas — Score por Candle M1</h3>
+    <div id="diretrizes"></div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-row">
+    <div class="card"><h3>Fair Value vs WIN</h3><div class="chart-box"><canvas id="ch-fv"></canvas></div></div>
+    <div class="card"><h3>Z-Score</h3><div class="chart-box"><canvas id="ch-z"></canvas></div></div>
+    <div class="card"><h3>Score Total</h3><div class="chart-box"><canvas id="ch-sc"></canvas></div></div>
+  </div>
+
+  <!-- DI Futuros -->
+  <div class="card di-card">
+    <h3>Curva de Juros — Contratos DI Futuros (Multi-Timeframe)</h3>
+    <table class="di-table">
+      <thead><tr><th>Contrato</th><th>Cotação</th><th>M1 (%)</th><th>M5 (%)</th><th>M15 (%)</th><th>H1 (%)</th></tr></thead>
+      <tbody id="di-tbody"></tbody>
+    </table>
+  </div>
+
+  <!-- Heatmap IBOV -->
+  <div class="card heatmap-card">
+    <h3>Composição IBOV — Todos os Ativos Multi-Timeframe (M1 · M5 · M15 · H1)</h3>
+    <div class="ibov-grid" id="ibov-grid"></div>
+  </div>
+</div>
+
+<script>
+const API = '/api/data';
+const DIR_LABELS = {
+  zscore:'Z-Score Fair Value', vies_macro:'Viés Macro (DI)',
+  momentum:'Momentum ROC', volume:'Volume Relativo',
+  distancia_fv:'Distância FV (%)', tendencia_ema:'Tendência EMA'
+};
+
+function cls(v){return v>0.3?'buy':v<-0.3?'sell':'neutral'}
+function sig(v){return v>0.3?'COMPRA':v<-0.3?'VENDA':'NEUTRO'}
+function fmt(v,d=2){return v!=null?v.toFixed(d):'--'}
+
+function updateScore(d){
+  const el=document.getElementById('score-val');
+  const badge=document.getElementById('signal-badge');
+  const t=d.score.total;const c=cls(t);
+  el.textContent=(t>=0?'+':'')+fmt(t,4);
+  el.className='score-value '+c;
+  badge.textContent=sig(t);badge.className='signal-badge '+c;
+  document.getElementById('pct-c').textContent=Math.round(d.score.pct_compra*100)+'%';
+  document.getElementById('pct-v').textContent=Math.round(d.score.pct_venda*100)+'%';
+  document.getElementById('n-dir').textContent=d.score.num_diretrizes;
+}
+
+function updateTF(d){
+  const g=document.getElementById('tf-grid');
+  const tfs=['M1','M5','M15','H1'];
+  let html='';
+  tfs.forEach(tf=>{
+    const s=d.timeframes[tf];
+    if(!s){html+=`<div class="tf-cell neutral"><div class="tf-name">${tf}</div><div class="tf-score">--</div><div class="tf-signal">--</div></div>`;return;}
+    const c=cls(s.total);
+    html+=`<div class="tf-cell ${c}"><div class="tf-name">${tf}</div><div class="tf-score">${(s.total>=0?'+':'')+fmt(s.total,2)}</div><div class="tf-signal">${sig(s.total)}</div></div>`;
+  });
+  g.innerHTML=html;
+  // TF directive mini-bars
+  let dhtml='';
+  tfs.forEach(tf=>{
+    const s=d.timeframes[tf];
+    if(!s||!s.diretrizes)return;
+    dhtml+=`<div style="font-size:10px;color:var(--t3)">`;
+    Object.entries(s.diretrizes).forEach(([k,v])=>{
+      const col=v>0.3?'var(--buy)':v<-0.3?'var(--sell)':'var(--t3)';
+      dhtml+=`<div style="display:flex;align-items:center;gap:4px;margin-bottom:2px"><span style="width:18px;text-align:right;color:${col};font-family:JetBrains Mono,monospace;font-size:9px">${v>0?'+':''}${v.toFixed(1)}</span><div style="flex:1;height:3px;background:var(--card2);border-radius:2px;overflow:hidden"><div style="width:${Math.abs(v)*50}%;height:100%;background:${col};border-radius:2px;${v<0?'margin-left:auto':''}"></div></div></div>`;
+    });
+    dhtml+=`</div>`;
+  });
+  document.getElementById('tf-dirs').innerHTML=dhtml;
+}
+
+function updateMarket(d){
+  const m=d.market;
+  document.getElementById('m-win').textContent=fmt(m.win_price,0);
+  document.getElementById('m-fv').textContent=fmt(m.fair_value,0);
+  document.getElementById('m-ibov').textContent=fmt(m.ibov,0);
+  const spEl=document.getElementById('m-sp');
+  spEl.textContent=(m.spread>=0?'+':'')+fmt(m.spread,2);
+  spEl.style.color=m.spread>0?'var(--buy)':'var(--sell)';
+  const zEl=document.getElementById('m-z');
+  zEl.textContent=(m.zscore>=0?'+':'')+fmt(m.zscore,4);
+  zEl.style.color=m.zscore<=-2?'var(--buy)':m.zscore>=2?'var(--sell)':'var(--t1)';
+  document.getElementById('m-di').textContent=fmt(m.di_rate,2)+'%';
+  document.getElementById('m-du').textContent=m.dias_uteis;
+}
+
+function updateDiretrizes(d){
+  const tf=d.timeframes['M1'];
+  if(!tf||!tf.diretrizes)return;
+  const w=d.weights||{};
+  let html='';
+  Object.entries(DIR_LABELS).forEach(([k,label])=>{
+    const v=tf.diretrizes[k]||0;
+    const peso=w[k]||0;
+    const c=v>0?'pos':'neg';
+    const width=Math.min(Math.abs(v)*50,50);
+    const col=v>0.3?'var(--buy)':v<-0.3?'var(--sell)':'var(--neutral)';
+    html+=`<div class="dir-row">
+      <div class="dir-label">${label}</div>
+      <div class="dir-bar-bg"><div class="dir-bar-center"></div><div class="dir-bar ${c}" style="width:${width}%;${v<0?'right:50%;left:auto':''}"></div></div>
+      <div class="dir-val" style="color:${col}">${v>=0?'+':''}${fmt(v,3)}</div>
+      <div class="dir-peso">${Math.round(peso*100)}%</div>
+    </div>`;
+  });
+  document.getElementById('diretrizes').innerHTML=html;
+}
+
+function drawChart(canvasId, data, color, isZero=false){
+  const canvas=document.getElementById(canvasId);
+  const ctx=canvas.getContext('2d');
+  const dpr=window.devicePixelRatio||1;
+  const rect=canvas.parentElement.getBoundingClientRect();
+  canvas.width=rect.width*dpr;canvas.height=rect.height*dpr;
+  ctx.scale(dpr,dpr);
+  const W=rect.width,H=rect.height;
+  ctx.clearRect(0,0,W,H);
+  if(!data||data.length<2)return;
+  const min=Math.min(...data),max=Math.max(...data);
+  const range=max-min||1;
+  const pad=4;
+  ctx.beginPath();
+  data.forEach((v,i)=>{
+    const x=pad+(i/(data.length-1))*(W-pad*2);
+    const y=pad+((max-v)/range)*(H-pad*2);
+    i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+  });
+  ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.stroke();
+  // Fill
+  const lastX=pad+((data.length-1)/(data.length-1))*(W-pad*2);
+  const lastY=pad+((max-data[data.length-1])/range)*(H-pad*2);
+  ctx.lineTo(lastX,H);ctx.lineTo(pad,H);ctx.closePath();
+  const grad=ctx.createLinearGradient(0,0,0,H);
+  grad.addColorStop(0,color.replace(')',',0.15)').replace('rgb','rgba'));
+  grad.addColorStop(1,'transparent');
+  ctx.fillStyle=grad;ctx.fill();
+  // Zero line
+  if(isZero&&min<0&&max>0){
+    const zy=pad+((max-0)/range)*(H-pad*2);
+    ctx.beginPath();ctx.moveTo(0,zy);ctx.lineTo(W,zy);
+    ctx.strokeStyle='rgba(255,255,255,0.1)';ctx.lineWidth=1;ctx.setLineDash([4,4]);ctx.stroke();ctx.setLineDash([]);
+  }
+  // Last value
+  ctx.fillStyle=color;ctx.font='bold 11px JetBrains Mono';ctx.textAlign='right';
+  ctx.fillText(fmt(data[data.length-1],2),W-6,14);
+}
+
+function updateCharts(d){
+  const h=d.history;
+  if(h.fair_value&&h.fair_value.length>1){
+    // Overlay FV + WIN
+    const canvas=document.getElementById('ch-fv');
+    const ctx=canvas.getContext('2d');
+    const dpr=window.devicePixelRatio||1;
+    const rect=canvas.parentElement.getBoundingClientRect();
+    canvas.width=rect.width*dpr;canvas.height=rect.height*dpr;
+    ctx.scale(dpr,dpr);
+    const W=rect.width,H=rect.height;
+    ctx.clearRect(0,0,W,H);
+    const all=[...h.fair_value,...h.win_price];
+    const min=Math.min(...all),max=Math.max(...all);
+    const range=max-min||1;
+    [['rgb(139,92,246)',h.fair_value],['rgb(77,124,255)',h.win_price]].forEach(([col,arr])=>{
+      ctx.beginPath();
+      arr.forEach((v,i)=>{const x=4+(i/(arr.length-1))*(W-8);const y=4+((max-v)/range)*(H-8);i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);});
+      ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.stroke();
+    });
+    ctx.fillStyle='rgb(139,92,246)';ctx.font='bold 10px JetBrains Mono';ctx.textAlign='left';ctx.fillText('FV',6,14);
+    ctx.fillStyle='rgb(77,124,255)';ctx.fillText('WIN',6,26);
+  }
+  if(h.zscore)drawChart('ch-z',h.zscore,'rgb(255,170,0)',true);
+  if(h.score_total)drawChart('ch-sc',h.score_total,'rgb(0,232,123)',true);
+}
+
+function updateIBOV(d){
+  const g=document.getElementById('ibov-grid');
+  if(!d.ibov_components||!d.ibov_components.length){g.innerHTML='<div style="color:var(--t3);font-size:12px">Aguardando dados IBOV...</div>';return;}
+  let html='';
+  d.ibov_components.forEach(c=>{
+    const signs=c.signs.split('').map(s=>s==='+'?'<span class="s-pos">+</span>':s==='-'?'<span class="s-neg">−</span>':'<span class="s-neu">·</span>').join('');
+    const rc=c.retorno>=0?'pos':'neg';
+    html+=`<div class="ibov-cell"><span class="tk">${c.ticker}</span><span>${signs}</span><span class="ret ${rc}">${c.retorno>=0?'+':''}${c.retorno}%</span></div>`;
+  });
+  g.innerHTML=html;
+}
+
+function updateConn(d){
+  const el=document.getElementById('conn-status');
+  if(d.connected){
+    if(!d.demo_mode && d.market && d.market.win_price===0){
+      el.innerHTML='<span class="dot" style="background:var(--neutral);box-shadow:0 0 8px var(--neutral)"></span>Mercado Fechado';
+    } else {
+      el.innerHTML='<span class="dot on"></span>Conectado';
+    }
+  }
+  else{el.innerHTML='<span class="dot off pulse"></span>Aguardando';}
+  const demo=document.getElementById('mode-badge');
+  demo.style.display=d.demo_mode?'block':'none';
+}
+
+async function fetchData(){
+  try{
+    const r=await fetch(API);
+    const d=await r.json();
+    document.getElementById('clock').textContent=d.timestamp;
+    if(d.ticker_win){document.getElementById('ticker-win').textContent=d.ticker_win;}
+    updateConn(d);updateScore(d);updateTF(d);updateMarket(d);
+    updateDiretrizes(d);updateCharts(d);updateDI(d);updateIBOV(d);
+  }catch(e){
+    document.getElementById('conn-status').innerHTML='<span class="dot off pulse"></span>Sem conexão';
+  }
+}
+
+function updateDI(d){
+  const tb=document.getElementById('di-tbody');
+  if(!d.di_contracts||!d.di_contracts.length){tb.innerHTML='<tr><td colspan="6" style="color:var(--t3)">Aguardando dados DI...</td></tr>';return;}
+  let html='';
+  d.di_contracts.forEach(c=>{
+    const chgs=[c.chg_m1,c.chg_m5,c.chg_m15,c.chg_h1];
+    html+='<tr><td style="font-weight:600;color:var(--t1)">'+c.ticker+'</td><td>'+c.cotacao.toFixed(3)+'</td>';
+    chgs.forEach(v=>{
+      const col=v>0.01?'var(--buy)':v<-0.01?'var(--sell)':'var(--t2)';
+      html+='<td style="color:'+col+'">'+(v>=0?'+':'')+v.toFixed(4)+'%</td>';
+    });
+    html+='</tr>';
+  });
+  tb.innerHTML=html;
+}
+
+setInterval(fetchData,1000);
+fetchData();
+</script>
+</body>
+</html>
